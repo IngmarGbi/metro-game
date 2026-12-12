@@ -1,13 +1,11 @@
 "use client";
 
 import { useRef, useState, useCallback, useEffect } from "react";
-import { VIEW_BOX } from "@/lib/schematic";
-import { SCHEMATIC_STATIONS, nearestSchematicStation } from "@/lib/schematicStations";
-import { LINE_EDGES } from "@/lib/stations";
-import { SCHEMATIC_STATIONS_BY_ID } from "@/lib/schematicStations";
+import type { SchematicDataset } from "@/lib/schematicDataset";
 import { lineColor } from "@/data/lineColors";
 
 interface Props {
+  dataset: SchematicDataset;
   disabled: boolean;
   correctStationId: string | null;
   wrongGuessIds: string[];
@@ -20,10 +18,17 @@ interface Props {
 
 const MIN_SCALE = 0.7;
 const MAX_SCALE = 8;
-const DRAG_THRESHOLD = 5;
 const NEUTRAL_LINE_COLOR = "#475569";
+const INITIAL_SCALE = 1.6;
+
+function initialTransform(viewBox: SchematicDataset["viewBox"]) {
+  const cx = viewBox.x + viewBox.width / 2;
+  const cy = viewBox.y + viewBox.height / 2;
+  return { scale: INITIAL_SCALE, tx: cx - cx * INITIAL_SCALE, ty: cy - cy * INITIAL_SCALE };
+}
 
 export default function SchematicMap({
+  dataset,
   disabled,
   correctStationId,
   wrongGuessIds,
@@ -34,7 +39,10 @@ export default function SchematicMap({
   onSelectStation,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [transform, setTransform] = useState({ scale: 1.6, tx: -180, ty: -80 });
+  // Visual sizes (dot radii, stroke widths) were tuned for the ~500-unit-wide
+  // special/RER-B dataset; scale them to whatever width this dataset actually uses.
+  const unit = dataset.viewBox.width / 500;
+  const [transform, setTransform] = useState(() => initialTransform(dataset.viewBox));
   const drag = useRef<{
     startX: number;
     startY: number;
@@ -75,7 +83,7 @@ export default function SchematicMap({
     const p = getSvgPoint(e.clientX, e.clientY);
     const dx = p.x - d.startX;
     const dy = p.y - d.startY;
-    if (Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD) {
+    if (Math.abs(dx) + Math.abs(dy) > unit * 5) {
       d.moved = true;
     }
     // Capture start values into locals (`d`) rather than reading `drag.current`
@@ -98,27 +106,30 @@ export default function SchematicMap({
     const p = getSvgPoint(e.clientX, e.clientY);
     const localX = (p.x - transform.tx) / transform.scale;
     const localY = (p.y - transform.ty) / transform.scale;
-    const nearest = nearestSchematicStation(localX, localY);
+    const nearest = dataset.nearest(localX, localY);
     onSelectStation(nearest.id);
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => endDrag(e, true);
   const handlePointerCancel = (e: React.PointerEvent<SVGSVGElement>) => endDrag(e, false);
 
-  const zoomBy = useCallback((factor: number, center?: { x: number; y: number }) => {
-    setTransform((t) => {
-      const cx = center?.x ?? VIEW_BOX.x + VIEW_BOX.width / 2;
-      const cy = center?.y ?? VIEW_BOX.y + VIEW_BOX.height / 2;
-      const newScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, t.scale * factor));
-      const contentX = (cx - t.tx) / t.scale;
-      const contentY = (cy - t.ty) / t.scale;
-      return {
-        scale: newScale,
-        tx: cx - contentX * newScale,
-        ty: cy - contentY * newScale,
-      };
-    });
-  }, []);
+  const zoomBy = useCallback(
+    (factor: number, center?: { x: number; y: number }) => {
+      setTransform((t) => {
+        const cx = center?.x ?? dataset.viewBox.x + dataset.viewBox.width / 2;
+        const cy = center?.y ?? dataset.viewBox.y + dataset.viewBox.height / 2;
+        const newScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, t.scale * factor));
+        const contentX = (cx - t.tx) / t.scale;
+        const contentY = (cy - t.ty) / t.scale;
+        return {
+          scale: newScale,
+          tx: cx - contentX * newScale,
+          ty: cy - contentY * newScale,
+        };
+      });
+    },
+    [dataset.viewBox]
+  );
 
   // Native (non-passive) listener: React's onWheel is passive, so preventDefault()
   // there throws instead of stopping the page from scrolling while we zoom.
@@ -144,7 +155,7 @@ export default function SchematicMap({
     <div className="relative w-full h-full touch-none select-none">
       <svg
         ref={svgRef}
-        viewBox={`${VIEW_BOX.x} ${VIEW_BOX.y} ${VIEW_BOX.width} ${VIEW_BOX.height}`}
+        viewBox={`${dataset.viewBox.x} ${dataset.viewBox.y} ${dataset.viewBox.width} ${dataset.viewBox.height}`}
         className="w-full h-full bg-slate-950 rounded-xl cursor-crosshair touch-none"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -152,9 +163,23 @@ export default function SchematicMap({
         onPointerCancel={handlePointerCancel}
       >
         <g transform={`translate(${transform.tx} ${transform.ty}) scale(${transform.scale})`}>
-          {LINE_EDGES.map((edge, i) => {
-            const a = SCHEMATIC_STATIONS_BY_ID[edge.a];
-            const b = SCHEMATIC_STATIONS_BY_ID[edge.b];
+          {dataset.linePaths.map((seg, i) => (
+            <path
+              key={i}
+              d={seg.d}
+              transform={`matrix(${seg.matrix.join(" ")})`}
+              fill="none"
+              stroke={coloredLines ? lineColor(seg.line) : NEUTRAL_LINE_COLOR}
+              strokeWidth={unit * 1.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity={0.85}
+            />
+          ))}
+
+          {dataset.edges.map((edge, i) => {
+            const a = dataset.pointsById[edge.a];
+            const b = dataset.pointsById[edge.b];
             if (!a || !b) return null;
             return (
               <line
@@ -164,57 +189,58 @@ export default function SchematicMap({
                 x2={b.sx}
                 y2={b.sy}
                 stroke={coloredLines ? lineColor(edge.line) : NEUTRAL_LINE_COLOR}
-                strokeWidth={1.4}
+                strokeWidth={unit * 1.4}
                 strokeLinecap="round"
                 opacity={0.85}
               />
             );
           })}
 
-          {SCHEMATIC_STATIONS.map((s) => (
+          {dataset.points.map((s) => (
             <circle
               key={s.id}
               cx={s.sx}
               cy={s.sy}
-              r={1.6}
+              r={unit * 1.6}
               fill="#0f172a"
               stroke="#e2e8f0"
-              strokeWidth={0.6}
+              strokeWidth={unit * 0.6}
             />
           ))}
 
           {wrongGuessIds.map((id) => {
-            const s = SCHEMATIC_STATIONS_BY_ID[id];
+            const s = dataset.pointsById[id];
             if (!s) return null;
+            const r = unit * 2.2;
             return (
               <g key={id}>
-                <circle cx={s.sx} cy={s.sy} r={3.2} fill="none" stroke="#ef4444" strokeWidth={1} />
-                <line x1={s.sx - 2.2} y1={s.sy - 2.2} x2={s.sx + 2.2} y2={s.sy + 2.2} stroke="#ef4444" strokeWidth={1} />
-                <line x1={s.sx - 2.2} y1={s.sy + 2.2} x2={s.sx + 2.2} y2={s.sy - 2.2} stroke="#ef4444" strokeWidth={1} />
+                <circle cx={s.sx} cy={s.sy} r={unit * 3.2} fill="none" stroke="#ef4444" strokeWidth={unit} />
+                <line x1={s.sx - r} y1={s.sy - r} x2={s.sx + r} y2={s.sy + r} stroke="#ef4444" strokeWidth={unit} />
+                <line x1={s.sx - r} y1={s.sy + r} x2={s.sx + r} y2={s.sy - r} stroke="#ef4444" strokeWidth={unit} />
               </g>
             );
           })}
 
-          {selectedStationId && SCHEMATIC_STATIONS_BY_ID[selectedStationId] && (
+          {selectedStationId && dataset.pointsById[selectedStationId] && (
             <circle
-              cx={SCHEMATIC_STATIONS_BY_ID[selectedStationId].sx}
-              cy={SCHEMATIC_STATIONS_BY_ID[selectedStationId].sy}
-              r={3.2}
+              cx={dataset.pointsById[selectedStationId].sx}
+              cy={dataset.pointsById[selectedStationId].sy}
+              r={unit * 3.2}
               fill="#3b82f6"
               stroke="white"
-              strokeWidth={0.8}
+              strokeWidth={unit * 0.8}
             />
           )}
 
-          {revealCorrect && correctStationId && SCHEMATIC_STATIONS_BY_ID[correctStationId] && (
+          {revealCorrect && correctStationId && dataset.pointsById[correctStationId] && (
             <g>
               <circle
-                cx={SCHEMATIC_STATIONS_BY_ID[correctStationId].sx}
-                cy={SCHEMATIC_STATIONS_BY_ID[correctStationId].sy}
-                r={4}
+                cx={dataset.pointsById[correctStationId].sx}
+                cy={dataset.pointsById[correctStationId].sy}
+                r={unit * 4}
                 fill="#22c55e"
                 stroke="white"
-                strokeWidth={0.8}
+                strokeWidth={unit * 0.8}
               />
             </g>
           )}

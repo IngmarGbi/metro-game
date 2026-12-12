@@ -4,19 +4,21 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import SchematicMap from "@/components/SchematicMap";
 import StationBadges from "@/components/StationBadges";
-import { pickRandomStations } from "@/lib/stations";
-import type { Station } from "@/lib/types";
+import { shuffle } from "@/lib/stations";
+import { METRO_DATASET } from "@/lib/metroDataset";
+import type { SchematicPoint } from "@/lib/schematicDataset";
 
 const ROUNDS = 5;
 const MAX_ATTEMPTS = 3;
+const dataset = METRO_DATASET;
 
 interface RoundResult {
-  station: Station;
+  station: SchematicPoint;
   points: number;
 }
 
 export default function SchematicGame() {
-  const [rounds, setRounds] = useState<Station[]>(() => pickRandomStations(ROUNDS));
+  const [rounds, setRounds] = useState<SchematicPoint[]>(() => shuffle(dataset.points).slice(0, ROUNDS));
   const [roundIndex, setRoundIndex] = useState(0);
   const [attemptsLeft, setAttemptsLeft] = useState(MAX_ATTEMPTS);
   const [wrongGuessIds, setWrongGuessIds] = useState<string[]>([]);
@@ -64,7 +66,7 @@ export default function SchematicGame() {
   };
 
   const restart = () => {
-    setRounds(pickRandomStations(ROUNDS));
+    setRounds(shuffle(dataset.points).slice(0, ROUNDS));
     setRoundIndex(0);
     setAttemptsLeft(MAX_ATTEMPTS);
     setWrongGuessIds([]);
@@ -134,6 +136,7 @@ export default function SchematicGame() {
 
       <div className="h-[60vh] min-h-[400px] w-full">
         <SchematicMap
+          dataset={dataset}
           disabled={resolved}
           correctStationId={target.id}
           wrongGuessIds={wrongGuessIds}
