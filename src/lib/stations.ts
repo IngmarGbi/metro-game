@@ -17,6 +17,10 @@ export function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
   return copy;
 }
 
-export function pickRandomStations(count: number, pool: Station[] = STATIONS): Station[] {
-  return shuffle(pool).slice(0, count);
+export function pickRandomStations(
+  count: number,
+  pool: Station[] = STATIONS,
+  rand: () => number = Math.random
+): Station[] {
+  return shuffle(pool, rand).slice(0, count);
 }

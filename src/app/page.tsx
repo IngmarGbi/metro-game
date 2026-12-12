@@ -8,11 +8,11 @@ export default function Home() {
           Métro <span className="text-orange-400">Mania</span>
         </h1>
         <p className="text-slate-400 max-w-md mx-auto">
-          Teste ta connaissance du métro parisien en 3 modes de jeu.
+          Teste ta connaissance du métro parisien en 4 modes de jeu.
         </p>
       </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 w-full max-w-5xl">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 w-full max-w-6xl">
         <Link
           href="/geo"
           className="group flex flex-col gap-3 p-6 rounded-2xl bg-slate-900 border border-slate-800 hover:border-orange-400 transition-colors text-left"
@@ -47,6 +47,20 @@ export default function Home() {
         >
           <span className="text-3xl">✨</span>
           <h2 className="text-xl font-bold">Spéciale Lucie</h2>
+          <span className="mt-auto text-orange-400 font-semibold group-hover:translate-x-1 transition-transform">
+            Jouer →
+          </span>
+        </Link>
+
+        <Link
+          href="/duel"
+          className="group flex flex-col gap-3 p-6 rounded-2xl bg-slate-900 border border-slate-800 hover:border-orange-400 transition-colors text-left"
+        >
+          <span className="text-3xl">⚔️</span>
+          <h2 className="text-xl font-bold">Duel</h2>
+          <p className="text-slate-400 text-sm">
+            Défie un ami sur la carte réelle : vous placez les 5 mêmes stations, chacun de votre côté, et comparez vos scores.
+          </p>
           <span className="mt-auto text-orange-400 font-semibold group-hover:translate-x-1 transition-transform">
             Jouer →
           </span>

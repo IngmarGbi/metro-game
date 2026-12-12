@@ -4,8 +4,9 @@ import { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import GeoMap from "@/components/GeoMap";
 import StationBadges from "@/components/StationBadges";
-import { pickRandomStations } from "@/lib/stations";
+import { pickRandomStations, STATIONS } from "@/lib/stations";
 import { haversineKm, geoScore } from "@/lib/geo";
+import { rngFromCode } from "@/lib/duel";
 import type { Station } from "@/lib/types";
 
 const ROUNDS = 5;
@@ -17,8 +18,20 @@ interface RoundResult {
   points: number;
 }
 
-export default function GeoGame() {
-  const [rounds, setRounds] = useState<Station[]>(() => pickRandomStations(ROUNDS));
+interface Props {
+  /** A duel code: picks the same 5 stations every time for this code, so two
+   * players can compare scores on an identical challenge. Omit for normal solo play. */
+  seed?: string;
+}
+
+export default function GeoGame({ seed }: Props = {}) {
+  // A fresh generator per draw (not one shared/advancing instance) so the same
+  // seed always reproduces the same 5 stations, including on restart.
+  const pickRounds = useCallback(
+    () => pickRandomStations(ROUNDS, STATIONS, seed ? rngFromCode(seed) : Math.random),
+    [seed]
+  );
+  const [rounds, setRounds] = useState<Station[]>(pickRounds);
   const [roundIndex, setRoundIndex] = useState(0);
   const [guess, setGuess] = useState<{ lat: number; lon: number } | null>(null);
   const [result, setResult] = useState<RoundResult | null>(null);
@@ -51,7 +64,7 @@ export default function GeoGame() {
   };
 
   const restart = () => {
-    setRounds(pickRandomStations(ROUNDS));
+    setRounds(pickRounds());
     setRoundIndex(0);
     setGuess(null);
     setResult(null);
